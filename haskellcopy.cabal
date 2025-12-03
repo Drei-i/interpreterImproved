@@ -1,0 +1,12 @@
+cabal-version:      3.0
+name:               haskellcopy
+version:            0.1.0.0
+
+executable haskellcopy
+  main-is:          haskellcopy.hs
+  build-depends:
+      base >=4.18 && <4.19,
+      containers,
+      mtl,
+      threepenny-gui
+  default-language: Haskell2010
