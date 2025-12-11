@@ -1,0 +1,12 @@
+# Binaries
+ExpressionInterpreter_Mac
+ExpressionInterpreter_CLI
+*.exe
+*.o
+
+# Python
+__pycache__/
+*.pyc
+
+# System
+.DS_Store

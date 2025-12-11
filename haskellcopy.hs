@@ -19,7 +19,7 @@ import Graphics.UI.Threepenny.Core hiding (get)
 type VarMap = M.Map String Double
 type EvalResult = VarMap -> (Either String Double, VarMap)
 
-data TokenType = TokNone | TokNumber | TokVariable | TokOp | TokLParen | TokRParen | TokEnd
+data TokenType = TokNone | TokNumber | TokVariable | TokOp | TokMod | TokPow | TokLParen | TokRParen | TokEnd
     deriving (Eq, Show)
 
 data Token = Token
@@ -59,7 +59,9 @@ nextToken tz@Tokenizer{input=inp, pos=p}
             | newPos >= length inp -> tz{pos=newPos, current=Token TokEnd "" 0.0 ' '}
             | isDigit c || c == '.' -> parseNumber tz newPos
             | isAlpha c             -> parseVariable tz newPos
-            | c `elem` ("+-*/," :: String)      -> tz{pos=newPos+1, current=Token TokOp "" 0.0 c}
+            | c `elem` ("+-*/" :: String)       -> tz{pos=newPos+1, current=Token TokOp "" 0.0 c}
+            | c == '%'              -> tz{pos=newPos+1, current=Token TokMod "" 0.0 ' '}
+            | c == '^'              -> tz{pos=newPos+1, current=Token TokPow "" 0.0 ' '}
             | c == '('              -> tz{pos=newPos+1, current=Token TokLParen "" 0.0 ' '}
             | c == ')'              -> tz{pos=newPos+1, current=Token TokRParen "" 0.0 ' '}
             | otherwise             -> tz{pos=newPos+1, current=Token TokNone "" 0.0 ' '}
@@ -128,25 +130,47 @@ parseExpression' val tz vars
 
 parseTerm :: Tokenizer -> EvalResult
 parseTerm tz vars =
-    let (val, vars1) = parseFactor tz vars
+    let (val, vars1) = parsePower tz vars
     in case val of
         Right v  -> parseTerm' v tz vars1
         Left err -> (Left err, vars1)
 
 parseTerm' :: Double -> Tokenizer -> EvalResult
 parseTerm' val tz vars
-    | tokenType (current tz) == TokOp
-    , tokenOp (current tz) `elem` ("*/" :: String) =
-        let op = tokenOp (current tz)
+    | tokenType (current tz) == TokOp && tokenOp (current tz) `elem` ("*/" :: String)
+      || tokenType (current tz) == TokMod =
+        let op = if tokenType (current tz) == TokMod then '%' else tokenOp (current tz)
             tz' = nextToken tz
-            (rhs, vars1) = parseFactor tz' vars
+            (rhs, vars1) = parsePower tz' vars
         in case rhs of
             Right r ->
                 if op == '*'
                 then parseTerm' (val * r) (nextToken tz') vars1
-                else if r /= 0
-                     then parseTerm' (val / r) (nextToken tz') vars1
-                     else (Left "Division by zero!", vars1)
+                else if op == '/'
+                     then if r /= 0
+                          then parseTerm' (val / r) (nextToken tz') vars1
+                          else (Left "Division by zero!", vars1)
+                     else -- Must be '%'
+                          if r /= 0
+                          then parseTerm' (fromIntegral (round val `mod` round r)) (nextToken tz') vars1
+                          else (Left "Modulo by zero!", vars1)
+            Left err -> (Left err, vars1)
+    | otherwise = (Right val, vars)
+
+parsePower :: Tokenizer -> EvalResult
+parsePower tz vars =
+    let (val, vars1) = parseFactor tz vars
+    in case val of
+        Right v  -> parsePower' v tz vars1
+        Left err -> (Left err, vars1)
+
+parsePower' :: Double -> Tokenizer -> EvalResult
+parsePower' val tz vars
+    | tokenType (current tz) == TokPow =
+        let tz' = nextToken tz
+            (rhs, vars1) = parseFactor tz' vars
+        in case rhs of
+            Right r -> parsePower' (val ** r) (nextToken tz') vars1
             Left err -> (Left err, vars1)
     | otherwise = (Right val, vars)
 
@@ -215,12 +239,20 @@ processStatement stmt vars =
         stmt2 = dropWhile isSpace stmt1
     in if null stmt2
        then (Nothing, "", vars)
-       else case parseAssignment stmt2 of
-            Just (name, val) ->
-                let vars' = setVar name val vars
-                in (Just val, "", vars')
-            Nothing ->
-                let tz  = Tokenizer stmt2 0 (Token TokEnd "" 0  ' ')
+       else case break (== '=') stmt2 of
+            (var, '=':valStr) ->
+                let trimmedVar = reverse $ dropWhile isSpace $ reverse var
+                    trimmedVal = dropWhile isSpace valStr
+                    tz  = Tokenizer trimmedVal 0 (Token TokEnd "" 0 ' ')
+                    tz' = nextToken tz
+                    (res, vars') = parseExpression tz' vars
+                in case res of
+                    Right val ->
+                        let varsFinal = setVar trimmedVar val vars'
+                        in (Just val, "", varsFinal)
+                    Left err -> (Nothing, "Error evaluating assignment: " ++ err, vars')
+            _ ->
+                let tz  = Tokenizer stmt2 0 (Token TokEnd "" 0 ' ')
                     tz' = nextToken tz
                     (res, vars') = parseExpression tz' vars
                 in case res of
@@ -241,16 +273,6 @@ processStatement stmt vars =
                              else let (_, out, vs') = processStatement stmt vs
                                         in (if null out then acc else out : acc, vs')
 
-parseAssignment :: String -> Maybe (String, Double)
-parseAssignment stmt =
-    case break (== '=') stmt of
-        (var, '=':valStr) ->
-            let trimmedVar = reverse $ dropWhile isSpace $ reverse var
-                trimmedVal = dropWhile isSpace valStr
-            in case readMaybe trimmedVal of
-                Just num -> Just (trimmedVar, num)
-                Nothing -> Nothing
-        _ -> Nothing
 
 ------------------------------------------------------------
 -- GUI

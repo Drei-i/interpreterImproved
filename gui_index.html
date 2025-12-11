@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MiniLang IDE</title>
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0F172A;
+            --panel-bg: #1E293B;
+            --border-color: #334155;
+            --accent-color: #38BDF8;
+            --text-color: #F8FAFC;
+            --text-muted: #94A3B8;
+            --success-color: #4ADE80;
+            --error-color: #EF4444;
+            --font-main: 'Inter', sans-serif;
+            --font-code: 'JetBrains Mono', monospace;
+            --line-height: 24px;
+            --font-size: 14px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        header {
+            padding: 1rem 2rem;
+            background: rgba(30, 41, 59, 0.8);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .badge {
+            background: rgba(56, 189, 248, 0.1);
+            color: var(--accent-color);
+            font-size: 0.75rem;
+            padding: 2px 8px;
+            border-radius: 4px;
+            border: 1px solid rgba(56, 189, 248, 0.2);
+        }
+
+        .btn {
+            background: var(--accent-color);
+            color: #0F172A;
+            border: none;
+            padding: 0.6rem 1.5rem;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        .btn:hover {
+            background: #0EA5E9;
+            transform: translateY(-1px);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        main {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 240px 1fr 1fr;
+            gap: 1.5rem;
+            padding: 1.5rem;
+            height: calc(100vh - 70px);
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+
+        .panel-header {
+            padding: 1rem 1.25rem;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            background: rgba(15, 23, 42, 0.3);
+        }
+
+        /* --- EDITOR STYLES --- */
+        .editor-wrapper {
+            position: relative;
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        .line-numbers {
+            width: 50px;
+            background: rgba(15, 23, 42, 0.3);
+            border-right: 1px solid var(--border-color);
+            color: #64748B;
+            font-family: var(--font-code);
+            font-size: var(--font-size);
+            line-height: var(--line-height);
+            text-align: right;
+            padding: 1rem 0.75rem;
+            user-select: none;
+            overflow: hidden;
+        }
+
+        .code-area {
+            position: relative;
+            flex: 1;
+            overflow: auto;
+        }
+
+        .code-font {
+            font-family: var(--font-code);
+            font-size: var(--font-size);
+            line-height: var(--line-height);
+            tab-size: 4;
+            white-space: pre;
+        }
+
+        #code-input {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            padding: 1rem;
+            border: none;
+            background: transparent;
+            color: transparent;
+            caret-color: var(--text-color);
+            resize: none;
+            outline: none;
+            z-index: 2;
+        }
+
+        #code-highlight {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            min-height: 100%;
+            padding: 1rem;
+            color: var(--text-color);
+            z-index: 1;
+            pointer-events: none;
+            margin: 0;
+        }
+
+        /* Syntax Colors */
+        .token-keyword {
+            color: #C084FC;
+            font-weight: bold;
+        }
+
+        .token-func {
+            color: #38BDF8;
+        }
+
+        .token-number {
+            color: #F472B6;
+        }
+
+        .token-string {
+            color: #A3E635;
+        }
+
+        .token-operator {
+            color: #94A3B8;
+        }
+
+        .token-comment {
+            color: #475569;
+            font-style: italic;
+        }
+
+        .token-var {
+            color: #E2E8F0;
+        }
+
+        /* Output & Console */
+        .output-split {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .console-output {
+            flex: 1;
+            padding: 1.25rem;
+            font-family: var(--font-code);
+            font-size: 14px;
+            line-height: 1.6;
+            overflow-y: auto;
+            border-bottom: 1px solid var(--border-color);
+            white-space: pre-wrap;
+            color: #E2E8F0;
+        }
+
+        .vars-panel {
+            height: 35%;
+            display: flex;
+            flex-direction: column;
+            background: rgba(15, 23, 42, 0.2);
+        }
+
+        .var-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+            text-align: left;
+        }
+
+        .var-table th {
+            padding: 0.75rem 1.25rem;
+            background: rgba(255, 255, 255, 0.03);
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+            position: sticky;
+            top: 0;
+            backdrop-filter: blur(5px);
+        }
+
+        .var-table td {
+            padding: 0.75rem 1.25rem;
+            border-bottom: 1px solid var(--border-color);
+            font-family: var(--font-code);
+        }
+
+        .var-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 5px;
+            border: 2px solid var(--panel-bg);
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748B;
+        }
+
+        /* Spinner & Animations */
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(15, 23, 42, 0.3);
+            border-radius: 50%;
+            border-top-color: #0F172A;
+            animation: spin 0.8s linear infinite;
+            display: none;
+        }
+
+        /* --- SNIPPETS PANEL --- */
+        .snippet-group {
+            margin-bottom: 1.5rem;
+        }
+
+        .snippet-title {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            color: var(--accent-color);
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+        }
+
+        .snippet-btn {
+            display: block;
+            width: 100%;
+            text-align: left;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid transparent;
+            color: var(--text-muted);
+            padding: 0.5rem 0.75rem;
+            margin-bottom: 0.25rem;
+            border-radius: 6px;
+            font-family: var(--font-code);
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .snippet-btn:hover {
+            background: rgba(56, 189, 248, 0.1);
+            color: var(--text-color);
+            border-color: rgba(56, 189, 248, 0.2);
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <h1>MiniLang IDE <span class="badge">C BACKEND</span></h1>
+        <button class="btn" onclick="runCode()">
+            <div class="spinner" id="spinner"></div>
+            <span>RUN CODE</span>
+        </button>
+    </header>
+
+    <main>
+        <!-- Quick Reference Panel -->
+        <div class="panel">
+            <div class="panel-header">Quick Reference</div>
+            <div style="flex:1; overflow-y:auto; padding: 1rem;">
+
+                <div class="snippet-group">
+                    <div class="snippet-title">Arithmetic</div>
+                    <button class="snippet-btn" onclick="insertCode('x = 10 + 5')">x = 10 + 5</button>
+                    <button class="snippet-btn" onclick="insertCode('y = x * 2')">y = x * 2</button>
+                    <button class="snippet-btn" onclick="insertCode('rem = 10 % 3')">10 % 3 (Mod)</button>
+                    <button class="snippet-btn" onclick="insertCode('res = 2 ^ 3')">2 ^ 3 (Power)</button>
+                </div>
+
+                <div class="snippet-group">
+                    <div class="snippet-title">Logic</div>
+                    <button class="snippet-btn" onclick="insertCode('check = 5 > 3')">5 > 3</button>
+                    <button class="snippet-btn" onclick="insertCode('is_eq = x == 10')">x == 10</button>
+                    <button class="snippet-btn" onclick="insertCode('val = 1 and 0')">1 and 0</button>
+                    <button class="snippet-btn" onclick="insertCode('val = not 1')">not 1</button>
+                </div>
+
+                <div class="snippet-group">
+                    <div class="snippet-title">Math Functions</div>
+                    <button class="snippet-btn" onclick="insertCode('s = sin(PI)')">sin(PI)</button>
+                    <button class="snippet-btn" onclick="insertCode('c = cos(0)')">cos(0)</button>
+                    <button class="snippet-btn" onclick="insertCode('r = sqrt(16)')">sqrt(16)</button>
+                    <button class="snippet-btn" onclick="insertCode('p = power 2 4')">power 2 4</button>
+                </div>
+
+                <div class="snippet-group">
+                    <div class="snippet-title">Commands</div>
+                    <button class="snippet-btn" onclick="insertCode('show result')">show [var]</button>
+                    <button class="snippet-btn" onclick="insertCode('# Comment')"># Comment</button>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Code Panel -->
+        <div class="panel">
+            <div class="panel-header">Source Code</div>
+            <div class="editor-wrapper">
+                <div class="line-numbers" id="line-numbers">1</div>
+                <div class="code-area">
+                    <pre class="code-font" id="code-highlight"></pre>
+                    <textarea class="code-font" id="code-input" spellcheck="false" oninput="updateEditor()"
+                        onscroll="syncScroll()" onkeydown="handleIndent(event)">x = 10
+y = 20
+result = x * y
+show result
+
+# Try some math
+val = sin(0.5)
+pow_val = power 2 3
+</textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- Output Panel -->
+        <div class="panel">
+            <div class="output-split">
+                <div class="panel-header">Console Output</div>
+                <div class="console-output" id="console-output"><span style="color:gray">// Output will appear
+                        here...</span></div>
+
+                <div class="vars-panel">
+                    <div class="panel-header">Variables</div>
+                    <div style="flex:1; overflow-y:auto;">
+                        <table class="var-table">
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Value</th>
+                                </tr>
+                            </thead>
+                            <tbody id="vars-body">
+                                <tr>
+                                    <td colspan="2" style="text-align:center; color:gray; padding: 2rem;">No variables
+                                        defined</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const textarea = document.getElementById('code-input');
+        const highlight = document.getElementById('code-highlight');
+        const lineNums = document.getElementById('line-numbers');
+
+        // --- SYNTAX HIGHLIGHTING ---
+        function highlightCode(code) {
+            code = code.replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;");
+
+            const tokenRegex = /(#.*)|(\b(?:show|if|else|while|sin|cos|tan|cotan|square|sqrt|PI|E)\b)|(\b\d+(?:\.\d+)?\b)|([\+\-\*\/\%\^\=\(\)])|([a-zA-Z_]\w*)|(\s+)|(.)/g;
+
+            let html = "";
+            let match;
+            const raw = textarea.value;
+
+            while ((match = tokenRegex.exec(raw)) !== null) {
+                const txt = match[0];
+                const escapedTxt = txt.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+                if (match[1]) { html += `<span class="token-comment">${escapedTxt}</span>`; }
+                else if (match[2]) { html += `<span class="token-keyword">${escapedTxt}</span>`; }
+                else if (match[3]) { html += `<span class="token-number">${escapedTxt}</span>`; }
+                else if (match[4]) { html += `<span class="token-operator">${escapedTxt}</span>`; }
+                else if (match[5]) { html += `<span class="token-var">${escapedTxt}</span>`; }
+                else { html += escapedTxt; }
+            }
+            if (raw.endsWith('\n')) { html += '<br>'; }
+            return html;
+        }
+
+        function updateEditor() {
+            const code = textarea.value;
+            highlight.innerHTML = highlightCode(code);
+            updateLineNumbers();
+        }
+
+        function updateLineNumbers() {
+            const lines = textarea.value.split('\n').length;
+            lineNums.innerHTML = Array(lines).fill(0).map((_, i) => i + 1).join('<br>');
+        }
+
+        function syncScroll() {
+            highlight.style.top = (-textarea.scrollTop) + "px";
+            highlight.style.left = (-textarea.scrollLeft) + "px";
+            lineNums.scrollTop = textarea.scrollTop;
+        }
+
+        function handleIndent(e) {
+            if (e.key == 'Tab') {
+                e.preventDefault();
+                var start = textarea.selectionStart;
+                var end = textarea.selectionEnd;
+                textarea.value = textarea.value.substring(0, start) + "    " + textarea.value.substring(end);
+                textarea.selectionStart = textarea.selectionEnd = start + 4;
+                updateEditor();
+            }
+        }
+
+        function insertCode(text) {
+            const start = textarea.selectionStart;
+            const end = textarea.selectionEnd;
+            const before = textarea.value.substring(0, start);
+            const after = textarea.value.substring(end);
+
+            // Add newline if needed
+            const prefix = (before.length > 0 && !before.endsWith('\n')) ? '\n' : '';
+
+            const newText = prefix + text + '\n';
+            textarea.value = before + newText + after;
+
+            // Move cursor
+            textarea.selectionStart = textarea.selectionEnd = start + newText.length;
+            textarea.focus();
+
+            updateEditor();
+        }
+
+        async function runCode() {
+            const code = textarea.value;
+            const btnText = document.querySelector('.btn span');
+            const spinner = document.getElementById('spinner');
+
+            btnText.textContent = "EXECUTING...";
+            spinner.style.display = 'block';
+
+            try {
+                const res = await fetch('/execute', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code })
+                });
+
+                const data = await res.json();
+
+                document.getElementById('console-output').innerText = data.output || "";
+
+                const tbody = document.getElementById('vars-body');
+                tbody.innerHTML = '';
+                if (data.variables.length > 0) {
+                    data.variables.forEach(v => {
+                        const tr = document.createElement('tr');
+                        let val = parseFloat(v.value);
+                        if (Number.isInteger(val)) val = val.toFixed(0);
+                        else val = val.toFixed(4);
+                        tr.innerHTML = `<td><span style="color:var(--accent-color)">${v.name}</span></td><td style="font-family:var(--font-code);">${val}</td>`;
+                        tbody.appendChild(tr);
+                    });
+                } else {
+                    tbody.innerHTML = `<tr><td colspan="2" style="text-align:center; color:gray; padding: 2rem;">No variables defined</td></tr>`;
+                }
+
+                if (data.error) {
+                    let errHtml = `<br><br><div style="border-left: 3px solid #EF4444; padding-left: 10px;">
+                        <span style="color:#EF4444; font-weight:bold">Runtime Error</span><br>
+                        <span style="color:#FCA5A5">${data.error}</span>
+                    </div>`;
+                    document.getElementById('console-output').innerHTML += errHtml;
+                }
+
+            } catch (e) {
+                alert("Failed to connect to backend server. Make sure 'gui_server.py' is running.");
+            } finally {
+                btnText.textContent = "RUN CODE";
+                spinner.style.display = 'none';
+            }
+        }
+
+        // Initial setup
+        updateEditor();
+    </script>
+</body>
+
+</html>
